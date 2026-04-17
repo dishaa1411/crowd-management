@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Crowd Management System</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700;900&display=swap" rel="stylesheet"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+
+  <style>
+    /* =====================================================
+       DESIGN SYSTEM — Industrial / Surveillance Aesthetic
+       Dark, utilitarian, high-contrast. Feels like real
+       monitoring software used in security rooms.
+    ===================================================== */
+    :root {
+      --bg-base:      #0a0b0d;
+      --bg-panel:     #0f1114;
+      --bg-card:      #14161a;
+      --bg-hover:     #1a1d22;
+      --border:       #1e2229;
+      --border-bright:#2a2f38;
+      --text-primary: #e8eaed;
+      --text-dim:     #6b7280;
+      --text-faint:   #374151;
+      --ok-green:     #00e676;
+      --ok-dim:       #00401f;
+      --alert-red:    #ff1744;
+      --alert-dim:    #4a0010;
+      --alert-glow:   rgba(255,23,68,0.25);
+      --accent:       #00b4d8;
+      --accent-dim:   #003d4d;
+      --mono:         'Share Tech Mono', monospace;
+      --display:      'Barlow Condensed', sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--display);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Scanline texture overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.03) 2px,
+        rgba(0,0,0,0.03) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* =====================================================
+       HEADER
+    ===================================================== */
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 0 32px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-panel);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .logo-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--ok-green);
+      box-shadow: 0 0 10px var(--ok-green);
+      animation: pulse-dot 2s infinite;
+    }
+
+    .logo-dot.alert-dot {
+      background: var(--alert-red);
+      box-shadow: 0 0 10px var(--alert-red);
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.4; }
+    }
+
+    .site-title {
+      font-family: var(--display);
+      font-weight: 900;
+      font-size: 18px;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .site-title span { color: var(--accent); }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .uptime-display {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--text-dim);
+      letter-spacing: 2px;
+    }
+
+    .uptime-display b {
+      color: var(--accent);
+    }
+
+    /* =====================================================
+       MAIN LAYOUT
+    ===================================================== */
+    main {
+      padding: 24px 32px;
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      grid-template-rows: auto auto auto;
+      gap: 20px;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    /* =====================================================
+       STAT CARDS — top row spans full width
+    ===================================================== */
+    .stats-row {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 20px 24px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.3s;
+    }
+
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0;
+      width: 3px; height: 100%;
+      background: var(--accent);
+    }
+
+    .stat-card:hover { border-color: var(--border-bright); }
+
+    .stat-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .stat-value {
+      font-family: var(--display);
+      font-size: 42px;
+      font-weight: 900;
+      line-height: 1;
+      color: var(--text-primary);
+    }
+
+    .stat-card.alert-card::before { background: var(--alert-red); }
+    .stat-card.alert-card .stat-value { color: var(--alert-red); }
+    .stat-card.ok-card::before { background: var(--ok-green); }
+    .stat-card.ok-card .stat-value { color: var(--ok-green); }
+
+    /* =====================================================
+       CAMERA FEED PANEL
+    ===================================================== */
+    .camera-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .panel-header {
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-panel);
+    }
+
+    .panel-title {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+
+    .rec-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--alert-red);
+      letter-spacing: 2px;
+    }
+
+    .rec-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--alert-red);
+      animation: pulse-dot 1s infinite;
+    }
+
+    .camera-feed {
+      width: 100%;
+      display: block;
+      aspect-ratio: 4/3;
+      object-fit: cover;
+      background: #000;
+    }
+
+    /* Alert overlay flash on camera */
+    .camera-alert-border {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      border: 3px solid transparent;
+      transition: border-color 0.2s;
+    }
+
+    .camera-alert-border.active {
+      border-color: var(--alert-red);
+      box-shadow: inset 0 0 40px var(--alert-glow);
+      animation: border-flash 0.6s infinite;
+    }
+
+    @keyframes border-flash {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+
+    /* =====================================================
+       STATUS PANEL (right side)
+    ===================================================== */
+    .status-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .status-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 24px;
+    }
+
+    /* Big status indicator */
+    .status-indicator {
+      text-align: center;
+      padding: 28px 20px;
+    }
+
+    .status-label-text {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 3px;
+      color: var(--text-dim);
+      margin-bottom: 16px;
+    }
+
+    .status-badge {
+      font-family: var(--display);
+      font-weight: 900;
+      font-size: 36px;
+      letter-spacing: 6px;
+      text-transform: uppercase;
+      padding: 16px 24px;
+      border: 2px solid;
+      display: block;
+    }
+
+    .status-badge.ok {
+      color: var(--ok-green);
+      border-color: var(--ok-green);
+      background: var(--ok-dim);
+      text-shadow: 0 0 20px var(--ok-green);
+    }
+
+    .status-badge.alert {
+      color: var(--alert-red);
+      border-color: var(--alert-red);
+      background: var(--alert-dim);
+      text-shadow: 0 0 20px var(--alert-red);
+      animation: alert-pulse 0.8s infinite;
+    }
+
+    @keyframes alert-pulse {
+      0%, 100% { box-shadow: 0 0 20px var(--alert-glow); }
+      50%       { box-shadow: 0 0 50px var(--alert-glow); }
+    }
+
+    /* Count display */
+    .count-display {
+      text-align: center;
+      margin-top: 16px;
+    }
+
+    .count-number {
+      font-family: var(--display);
+      font-weight: 900;
+      font-size: 72px;
+      line-height: 1;
+      color: var(--text-primary);
+    }
+
+    .count-slash {
+      font-size: 36px;
+      color: var(--text-faint);
+    }
+
+    .count-max {
+      font-size: 48px;
+      color: var(--text-dim);
+    }
+
+    .count-sublabel {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--text-dim);
+      margin-top: 6px;
+    }
+
+    /* =====================================================
+       GRAPH PANEL
+    ===================================================== */
+    .graph-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .graph-container {
+      padding: 20px;
+      height: 200px;
+    }
+
+    /* =====================================================
+       LOGS TABLE
+    ===================================================== */
+    .logs-panel {
+      grid-column: 1 / -1;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .logs-table-wrapper {
+      max-height: 280px;
+      overflow-y: auto;
+    }
+
+    .logs-table-wrapper::-webkit-scrollbar { width: 4px; }
+    .logs-table-wrapper::-webkit-scrollbar-track { background: var(--bg-panel); }
+    .logs-table-wrapper::-webkit-scrollbar-thumb { background: var(--border-bright); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    thead tr {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+    }
+
+    th {
+      padding: 10px 20px;
+      text-align: left;
+      letter-spacing: 2px;
+      font-size: 10px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      font-weight: 400;
+    }
+
+    td {
+      padding: 10px 20px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-dim);
+    }
+
+    tr:hover td { background: var(--bg-hover); }
+
+    .log-status {
+      display: inline-block;
+      padding: 2px 10px;
+      font-size: 10px;
+      letter-spacing: 2px;
+      font-weight: 700;
+      border: 1px solid;
+    }
+
+    .log-status.ok {
+      color: var(--ok-green);
+      border-color: var(--ok-green);
+      background: var(--ok-dim);
+    }
+
+    .log-status.alert {
+      color: var(--alert-red);
+      border-color: var(--alert-red);
+      background: var(--alert-dim);
+    }
+
+    /* =====================================================
+       ANIMATIONS — entrance
+    ===================================================== */
+    .fade-in {
+      opacity: 0;
+      transform: translateY(12px);
+      animation: fadeIn 0.5s forwards;
+    }
+
+    @keyframes fadeIn {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .stats-row .stat-card:nth-child(1) { animation-delay: 0.05s; }
+    .stats-row .stat-card:nth-child(2) { animation-delay: 0.10s; }
+    .stats-row .stat-card:nth-child(3) { animation-delay: 0.15s; }
+    .stats-row .stat-card:nth-child(4) { animation-delay: 0.20s; }
+  </style>
+</head>
+<body>
+
+  <!-- =====================================================
+       HEADER
+  ===================================================== -->
+  <header>
+    <div class="header-left">
+      <div class="logo-dot" id="headerDot"></div>
+      <div class="site-title">CROWD<span>GUARD</span> &nbsp;//&nbsp; MONITOR</div>
+    </div>
+    <div class="header-right">
+      <div class="uptime-display">UPTIME &nbsp;<b id="uptimeVal">00:00:00</b></div>
+    </div>
+  </header>
+
+  <!-- =====================================================
+       MAIN DASHBOARD
+  ===================================================== -->
+  <main>
+
+    <!-- ROW 1: Stat Cards -->
+    <div class="stats-row">
+      <div class="stat-card fade-in" id="cardCount">
+        <div class="stat-label">// current count</div>
+        <div class="stat-value" id="statCount">0</div>
+      </div>
+      <div class="stat-card fade-in" id="cardMax">
+        <div class="stat-label">// max allowed</div>
+        <div class="stat-value" id="statMax">—</div>
+      </div>
+      <div class="stat-card fade-in" id="cardAlerts">
+        <div class="stat-label">// session alerts</div>
+        <div class="stat-value" id="statAlerts">0</div>
+      </div>
+      <div class="stat-card fade-in" id="cardTotal">
+        <div class="stat-label">// total logs</div>
+        <div class="stat-value" id="statTotal">0</div>
+      </div>
+    </div>
+
+    <!-- ROW 2 LEFT: Camera Feed -->
+    <div class="camera-panel fade-in">
+      <div class="panel-header">
+        <span class="panel-title">// live feed — cam_00</span>
+        <span class="rec-badge"><span class="rec-dot"></span>REC</span>
+      </div>
+      <img class="camera-feed" src="/video_feed" alt="Live Camera Feed"/>
+      <div class="camera-alert-border" id="alertBorder"></div>
+    </div>
+
+    <!-- ROW 2 RIGHT: Status + Graph -->
+    <div class="status-panel">
+
+      <!-- Status Indicator -->
+      <div class="status-card status-indicator fade-in">
+        <div class="status-label-text">// system status</div>
+        <span class="status-badge ok" id="statusBadge">CLEAR</span>
+        <div class="count-display">
+          <span class="count-number" id="countBig">0</span>
+          <span class="count-slash">/</span>
+          <span class="count-max" id="countMax">2</span>
+        </div>
+        <div class="count-sublabel">PEOPLE DETECTED / MAX LIMIT</div>
+      </div>
+
+      <!-- Graph -->
+      <div class="graph-panel fade-in">
+        <div class="panel-header">
+          <span class="panel-title">// crowd over time</span>
+        </div>
+        <div class="graph-container">
+          <canvas id="crowdChart"></canvas>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ROW 3: Logs Table (full width) -->
+    <div class="logs-panel fade-in">
+      <div class="panel-header">
+        <span class="panel-title">// alert history log</span>
+      </div>
+      <div class="logs-table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Timestamp</th>
+              <th>People Count</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="logsBody">
+            <tr><td colspan="4" style="color:var(--text-faint); text-align:center; padding:30px;">
+              Loading logs...
+            </td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- =====================================================
+       JAVASCRIPT — Live updates, graph, logs polling
+  ===================================================== -->
+  <script>
+    // ==================================================
+    // CHART SETUP
+    // Chart.js line graph showing person count over time
+    // ==================================================
+    const ctx = document.getElementById("crowdChart").getContext("2d");
+
+    const crowdChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [{
+          label: "People",
+          data: [],
+          borderColor: "#00b4d8",
+          backgroundColor: "rgba(0,180,216,0.08)",
+          borderWidth: 2,
+          pointRadius: 3,
+          pointBackgroundColor: "#00b4d8",
+          tension: 0.4,
+          fill: true
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 400 },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: "#14161a",
+            borderColor: "#2a2f38",
+            borderWidth: 1,
+            titleColor: "#6b7280",
+            bodyColor: "#e8eaed",
+            titleFont: { family: "Share Tech Mono", size: 10 },
+            bodyFont:  { family: "Share Tech Mono", size: 12 }
+          }
+        },
+        scales: {
+          x: {
+            ticks: {
+              color: "#374151",
+              font: { family: "Share Tech Mono", size: 9 },
+              maxTicksLimit: 6,
+              maxRotation: 0
+            },
+            grid: { color: "#1e2229" }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: {
+              color: "#374151",
+              font: { family: "Share Tech Mono", size: 10 },
+              stepSize: 1
+            },
+            grid: { color: "#1e2229" }
+          }
+        }
+      }
+    });
+
+    // ==================================================
+    // UPDATE STATUS — called every second
+    // Fetches /status and updates all live UI elements
+    // ==================================================
+    async function updateStatus() {
+      try {
+        const res  = await fetch("/status");
+        const data = await res.json();
+
+        const isAlert = data.is_alert;
+
+        // Update count displays
+        document.getElementById("statCount").textContent  = data.count;
+        document.getElementById("statMax").textContent    = data.max;
+        document.getElementById("statAlerts").textContent = data.total_alerts;
+        document.getElementById("countBig").textContent   = data.count;
+        document.getElementById("countMax").textContent   = data.max;
+        document.getElementById("uptimeVal").textContent  = data.uptime;
+
+        // Update status badge
+        const badge = document.getElementById("statusBadge");
+        if (isAlert) {
+          badge.textContent = "ALERT!";
+          badge.className   = "status-badge alert";
+        } else {
+          badge.textContent = "CLEAR";
+          badge.className   = "status-badge ok";
+        }
+
+        // Update camera alert border flash
+        const border = document.getElementById("alertBorder");
+        border.className = isAlert
+          ? "camera-alert-border active"
+          : "camera-alert-border";
+
+        // Update header dot color
+        const dot = document.getElementById("headerDot");
+        dot.className = isAlert ? "logo-dot alert-dot" : "logo-dot";
+
+        // Update count stat card color
+        const cardCount = document.getElementById("cardCount");
+        cardCount.className = isAlert
+          ? "stat-card alert-card fade-in"
+          : "stat-card ok-card fade-in";
+
+      } catch (err) {
+        console.error("Status fetch error:", err);
+      }
+    }
+
+    // ==================================================
+    // UPDATE GRAPH — called every 3 seconds
+    // Fetches /graph_data and updates Chart.js
+    // ==================================================
+    async function updateGraph() {
+      try {
+        const res  = await fetch("/graph_data");
+        const data = await res.json();
+
+        crowdChart.data.labels   = data.labels;
+        crowdChart.data.datasets[0].data = data.counts;
+        crowdChart.update();
+      } catch (err) {
+        console.error("Graph fetch error:", err);
+      }
+    }
+
+    // ==================================================
+    // UPDATE LOGS — called every 5 seconds
+    // Fetches /logs and rebuilds the history table
+    // ==================================================
+    async function updateLogs() {
+      try {
+        const res  = await fetch("/logs");
+        const logs = await res.json();
+
+        const tbody = document.getElementById("logsBody");
+
+        if (logs.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="4" style="color:var(--text-faint);text-align:center;padding:30px;">
+            No logs yet. Detection will log automatically.
+          </td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = logs.map((log, i) => `
+          <tr>
+            <td style="color:var(--text-faint)">${i + 1}</td>
+            <td>${log.timestamp}</td>
+            <td style="color:var(--text-primary);font-weight:700">${log.count}</td>
+            <td><span class="log-status ${log.status === 'ALERT' ? 'alert' : 'ok'}">
+              ${log.status}
+            </span></td>
+          </tr>
+        `).join("");
+
+      } catch (err) {
+        console.error("Logs fetch error:", err);
+      }
+    }
+
+    // ==================================================
+    // LOAD INITIAL STATS — runs once on page load
+    // ==================================================
+    async function loadStats() {
+      try {
+        const res  = await fetch("/stats");
+        const data = await res.json();
+        document.getElementById("statTotal").textContent = data.total_logs;
+      } catch (err) {
+        console.error("Stats fetch error:", err);
+      }
+    }
+
+    // ==================================================
+    // START ALL POLLING INTERVALS
+    // ==================================================
+    loadStats();
+    updateStatus();
+    updateGraph();
+    updateLogs();
+
+    setInterval(updateStatus, 1000);   // Every 1 second
+    setInterval(updateGraph,  3000);   // Every 3 seconds
+    setInterval(updateLogs,   5000);   // Every 5 seconds
+    setInterval(loadStats,   10000);   // Every 10 seconds
+  </script>
+
+</body>
+</html>
